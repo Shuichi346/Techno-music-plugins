@@ -8,6 +8,9 @@
 
 namespace acid {
 
+NSData* projectData(const Instrument& instrument);
+bool readProject(Instrument& instrument, NSData* data);
+
 struct Standalone {
     Instrument instrument {AudioOutput::sampleRate};
 
@@ -22,4 +25,7 @@ struct Standalone {
 
 @interface ACIDDocument : NSDocument <NSWindowDelegate>
 - (acid::Standalone&)session;
+- (IBAction)toggleMCP:(id)sender;
+- (IBAction)copyMCPID:(id)sender;
+@property (readonly) NSString* mcpIdentifier;
 @end

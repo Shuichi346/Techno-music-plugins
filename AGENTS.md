@@ -21,3 +21,9 @@ ctest --test-dir build/release --output-on-failure
 - For [standalone recall](NOTES.md#standalone-project-recall), compare edited controls and internal WAV exports before saving, after reopening and after starting playback in both SONG and LOOP.
 - When checking DAW session recall after parameter or state changes, compare edited controls and internal WAV exports before closing, after reopening and after starting host playback. See the [SoundCraft recall case](NOTES.md#soundcraft-0210-session-recall).
 - Keep sample decoding, allocation and destruction off the audio thread. Use the existing `Snapshots` handoff for project edits.
+
+## Standalone MCP
+
+- Keep `--mcp` independent of AppKit startup and audio devices. Reserve stdout for newline-delimited JSON-RPC. Preserve the MCP 2026-07-28 discovery and cache fields covered by [the stdio test](AcidCircuit/tests/MCP.py).
+- Keep file operations within the configured music directory and create new files without overwriting existing ones. Validate the complete edit before changing the instrument.
+- Apply live edits on the main thread only to the document that granted access. Require its current revision. Keep the ID valid across server restarts and invalidate it when the user disables sharing or closes the window. See [live editing and verification](NOTES.md#standalone-mcp).

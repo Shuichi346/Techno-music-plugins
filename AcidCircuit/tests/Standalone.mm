@@ -30,9 +30,114 @@ static auto exportWav(Instrument& instrument) {
     return renderSong(project.sequence, *project.sample, instrument.values());
 }
 
-int main() {
+// Start a fresh MCP subprocess for each request. A live document ID and
+// revision must work across processes, without retaining a stdio session.
+static NSDictionary* call(NSString* app, NSString* name, NSDictionary* args, bool expectError = false) {
+    NSDictionary* meta = @{@"io.modelcontextprotocol/protocolVersion": @"2026-07-28",
+                           @"io.modelcontextprotocol/clientCapabilities": @{}};
+    NSDictionary* request = @{@"jsonrpc": @"2.0", @"id": @"test", @"method": @"tools/call",
+        @"params": @{@"_meta": meta, @"name": name, @"arguments": args}};
+    NSTask* task = [[NSTask alloc] init];
+    task.executableURL = [NSURL fileURLWithPath:app];
+    task.arguments = @[@"--mcp", NSFileManager.defaultManager.currentDirectoryPath];
+    NSPipe* input = [NSPipe pipe];
+    NSPipe* output = [NSPipe pipe];
+    task.standardInput = input;
+    task.standardOutput = output;
+    require([task launchAndReturnError:nil], "start MCP subprocess");
+    [input.fileHandleForWriting writeData:[NSJSONSerialization dataWithJSONObject:request options:0 error:nil]];
+    [input.fileHandleForWriting writeData:[@"\n" dataUsingEncoding:NSUTF8StringEncoding]];
+    [input.fileHandleForWriting closeFile];
+    while (task.running)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, .01, true);
+    NSData* data = [output.fileHandleForReading readDataToEndOfFile];
+    NSDictionary* response = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    NSDictionary* result = response[@"result"];
+    require(task.terminationStatus == 0 && result && [result[@"isError"] boolValue] == expectError,
+            name.UTF8String);
+    return result[@"structuredContent"];
+}
+
+static void checkEditor(NSString* app) {
+    ACIDDocument* doc = [[ACIDDocument alloc] init];
+    [doc makeWindowControllers];
+    NSWindow* window = doc.windowControllers.firstObject.window;
+    NSView* panel = window.contentView.subviews.firstObject;
+    auto& synth = [doc session].instrument;
+    require(!doc.mcpIdentifier, "MCP off by default");
+    [doc toggleMCP:nil];
+    NSString* target = doc.mcpIdentifier;
+    require(target && window.subtitle.length, "MCP opt-in and indicator");
+    NSDictionary* state = call(app, @"inspect_project", @{@"project": target});
+    require([state[@"bars"] intValue] == 112 && !doc.isDocumentEdited, "inspect shared window");
+    const auto original = projectData(synth);
+    NSDictionary* edit = @{@"reset": @YES, @"bpm": @126,
+        @"controls": @{@"cutoff": @0.25, @"square": @1},
+        @"patterns": @[@{@"bank": @"A", @"hits": @{@"kick": @"X...X...X...X..."}}],
+        @"arrangement": @[@{@"bank": @"A", @"bars": @1}]};
+    NSDictionary* args = @{@"name": target, @"revision": state[@"revision"], @"edit": edit};
+    call(app, @"compose_project", @{@"name": target, @"revision": state[@"revision"],
+        @"edit": @{@"reset": @YES, @"bpm": @125, @"patterns": @[@{@"bank": @"A"}, @{@"bank": @"A"}]}}, true);
+    require([original isEqualToData:projectData(synth)] && !doc.isDocumentEdited, "reject invalid edit intact");
+    NSDictionary* changed = call(app, @"compose_project", args);
+    require(doc.isDocumentEdited && synth.values()[Cutoff] == .25f && synth.beginBlock().length() == 1,
+            "live edit reaches audio and marks document changed");
+    call(app, @"compose_project", args, true);
+    synth.edit(Resonance, .83f);
+    call(app, @"compose_project", @{@"name": target, @"revision": changed[@"revision"],
+        @"edit": @{@"bpm": @110}}, true);
+    require(previewBpm(synth.values()) == 126 && synth.values()[Resonance] == .83f, "protect intervening user edit");
+    synth.previewing = true;
+    call(app, @"set_playback", @{@"editor": target, @"playing": @NO});
+    require(!synth.previewing, "stop transport");
+
+    MidiInput midi;
+    std::array<float, 512> left {}, right {};
+    for (NSString* mode in @[@"song", @"loop"]) {
+        if ([mode isEqual:@"loop"]) {
+            call(app, @"compose_project", @{@"name": target, @"revision": changed[@"revision"],
+                @"edit": @{@"mode": mode}});
+        }
+        const auto values = synth.values();
+        const auto wave = exportWav(synth);
+        NSString* name = [NSUUID.UUID.UUIDString stringByAppendingString:@".acidcircuit"];
+        NSDictionary* copy = call(app, @"save_copy", @{@"editor": target, @"name": name});
+        NSData* saved = [NSData dataWithContentsOfFile:copy[@"path"]];
+        require([saved isEqualToData:projectData(synth)], "save shared snapshot including sample");
+        ACIDDocument* reopened = [[ACIDDocument alloc] init];
+        require([reopened readFromData:saved ofType:@"org.acidcircuit.project" error:nil], "open shared copy");
+        auto& restored = [reopened session].instrument;
+        require(restored.values() == values && exportWav(restored) == wave, "shared controls and WAV on reload");
+        restored.previewing = true;
+        [reopened session].render(midi, left.data(), right.data(), left.size());
+        require(restored.playingStep == 0 && restored.values() == values && exportWav(restored) == wave,
+                "shared controls and WAV through playback");
+        [reopened close];
+        [NSFileManager.defaultManager removeItemAtPath:copy[@"path"] error:nil];
+        if ([mode isEqual:@"song"]) {
+            click(panel, NSMakePoint(1050, 232));
+            require([projectData(synth) isEqualToData:original], "undo live notes and parameters");
+            state = call(app, @"inspect_project", @{@"project": target});
+            changed = call(app, @"compose_project", @{@"name": target, @"revision": state[@"revision"],
+                @"edit": edit});
+        }
+    }
+    [doc toggleMCP:nil];
+    call(app, @"inspect_project", @{@"project": target}, true);
+    [doc toggleMCP:nil];
+    require(doc.mcpIdentifier && ![doc.mcpIdentifier isEqual:target], "new ID after re-enabling");
+    target = doc.mcpIdentifier;
+    [doc close];
+    call(app, @"inspect_project", @{@"project": target}, true);
+}
+
+int main(int argc, char* argv[]) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        if (argc == 2) {
+            checkEditor(@(argv[1]));
+            return 0;
+        }
         ACIDDocument* document = [[ACIDDocument alloc] init];
         [document makeWindowControllers];
         NSWindow* window = document.windowControllers.firstObject.window;

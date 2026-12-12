@@ -13,6 +13,8 @@ Acid Circuit is an acid techno instrument for Apple Silicon Macs. Use it as a **
 
 **[Read the user guide](AcidCircuit/docs/USER_GUIDE.md)** for step-by-step instructions, from playing the factory song to building an eight-bar track, saving projects and exporting audio.
 
+You can also [compose with Codex](#compose-with-codex) using the standalone app’s built-in MCP server.
+
 **[Listen to Alloy 138 · MP3, 35 seconds, 817 KiB](githubreadme/alloy-138.mp3?raw=true)**
 
 This excerpt covers bars 21–40 of an 80-bar track made with one instance in SoundCraft at 138 BPM. The kick drops out around **0:10**, leaving a metallic sample and its echoes. The four-on-the-floor kick returns with pattern G at **0:21**.
@@ -37,6 +39,18 @@ Run this command from the repository root to build and test both formats.
 | VST3 plug-in | `./script/build.sh vst3` | Copy `build/release/AcidCircuit.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and rescan plug-ins in your DAW. |
 
 To build, test and launch the app in one step, run `./script/build_and_run.sh`. The build applies and verifies ad-hoc signatures. It does not install either bundle or submit it for Apple notarization.
+
+## Compose with Codex
+
+1. Build the standalone app with `./script/build.sh app` or the full build above.
+2. Open the repository root as a trusted project in Codex and start a new chat. Check `/mcp` for `acid_circuit`, registered in [the project configuration](.codex/config.toml).
+3. Try this request with the app open or closed.
+
+> Make 16 bars of acid techno at 136 BPM in Acid Circuit. Drop the kick for bars 9–12, then bring back the four-on-the-floor beat. Save the project and WAV as Night Loop and open the project.
+
+New files go in `~/Music/Acid Circuit/`. Use a new name for each variation. To [edit an open song](AcidCircuit/docs/USER_GUIDE.md#edit-an-open-window), choose **File → Allow MCP Control**, then **Copy MCP ID**. Share the ID only with a trusted local agent. Turning off access or closing the window invalidates it.
+
+[Other agents](AcidCircuit/docs/USER_GUIDE.md#connect-another-agent) need MCP **2026-07-28** over stdio. MCP is available only in the standalone app.
 
 ## Project recall
 

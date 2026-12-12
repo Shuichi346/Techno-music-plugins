@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added an MCP 2026-07-28 stdio server to the standalone app and registered `acid_circuit` in the [project’s Codex configuration](.codex/config.toml). Agents gained tools to compose and arrange tracks, embed samples, save new projects and export WAVs without overwriting files.
+- Added **File → Allow MCP Control** and **Copy MCP ID** for temporary editing and playback access to a single window. Extended **UNDO** to restore notes and sound controls together after a live MCP edit.
 - Added a standalone macOS app sharing the C++ engine and editor with the VST3. It plays through the default audio output, accepts Core MIDI notes and saves projects with embedded samples in `.acidcircuit` files.
 - Added `script/build.sh` to build, ad-hoc sign and test either format or both, and `script/build_and_run.sh` to launch the app.
 - Created Acid Circuit, an MIT-licensed VST3 instrument for Apple Silicon on macOS 26 and later. The build used VST3 SDK 3.8.0 build 66 and ad-hoc signing.

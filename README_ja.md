@@ -13,6 +13,8 @@ Acid Circuitは、Apple Silicon搭載のMacでアシッドテクノを作るた�
 
 **使い方は[日本語の操作ガイド](AcidCircuit/docs/USER_GUIDE_ja.md)をご覧ください。** 初期曲の再生から、8小節の曲作り、プロジェクトの保存、WAV書き出しまでを順に説明しています。
 
+単体版に内蔵したMCPサーバーを使って、[Codexにテクノの制作を頼む](#codexで作曲する)こともできます。
+
 **[「Alloy 138」を試聴する（MP3・約35秒・817 KiB）](githubreadme/alloy-138.mp3?raw=true)**
 
 SoundCraftでAcid Circuitを1台だけ使って制作した、138 BPM・全80小節の曲から、21〜40小節目を抜き出しました。**0:10** ごろにキックが抜け、金属音のサンプルとディレイが前に出ます。**0:21** から、下の画面のパターンGで四つ打ちに戻ります。
@@ -37,6 +39,18 @@ SoundCraftでAcid Circuitを1台だけ使って制作した、138 BPM・全80小
 | VST3プラグイン | `./script/build.sh vst3` | `build/release/AcidCircuit.vst3` を `~/Library/Audio/Plug-Ins/VST3/` にコピーし、DAWでプラグイン一覧を更新します。 |
 
 単体版のビルド、テスト、起動を一度に行うには `./script/build_and_run.sh` を実行します。ビルド時にアドホック署名と署名の検証を行います。自動インストールとAppleの公証は行いません。
+
+## Codexで作曲する
+
+1. `./script/build.sh app` または上記の一括ビルドで単体版を作ります。
+2. Codexでリポジトリ直下を信頼済みのプロジェクトとして開き、新しいチャットを開始します。`/mcp` で[プロジェクト専用の設定](.codex/config.toml)に登録した `acid_circuit` を確認します。
+3. 次のように依頼します。アプリを閉じたままでも新曲を作れます。
+
+> Acid Circuitで136 BPMのアシッドテクノを16小節作って。9〜12小節はキックを抜いて、最後の4小節は四つ打ちに戻して。曲とWAVを「Night Loop」で保存して、アプリで開いて。
+
+保存先は `~/Music/Acid Circuit/` です。既存ファイルは上書きしないので、別案には新しい名前を付けます。[開いている曲を編集する](AcidCircuit/docs/USER_GUIDE_ja.md#開いている曲を一緒に編集する)場合は **File → Allow MCP Control** をオンにし、**Copy MCP ID** でコピーしたIDを信頼できるローカルのAIにだけ伝えます。共有をオフにするか、ウインドウを閉じるとIDは無効になります。
+
+[ほかのAIエージェント](AcidCircuit/docs/USER_GUIDE_ja.md#ほかのaiエージェントと接続する)には、MCP **2026-07-28** のstdio対応が必要です。MCPは単体版専用です。
 
 ## 保存した音色の復元
 

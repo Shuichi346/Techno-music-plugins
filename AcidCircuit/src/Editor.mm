@@ -179,7 +179,11 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     Sequence lastSequence;
     bool pitchMoved, exporting;
     std::optional<acid::Pattern> clipboard;
-    std::optional<Sequence> undo;
+    struct Undo {
+        Sequence sequence;
+        std::optional<Values> controls = std::nullopt;
+    };
+    std::optional<Undo> undo;
     uint64_t revision;
     const Sample* displayedSample;
     std::array<float, 144> waveform;
@@ -241,6 +245,15 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     if (instrument && knob >= 0) instrument->endEdit(knob);
     if (instrument) instrument->previewing = false;
     instrument = nullptr;
+}
+- (BOOL)isEditing {
+    return knob >= 0 || drumLevel > 0 || drag.row >= 0 || self.window.attachedSheet != nil;
+}
+- (void)rememberSequence:(const Sequence&)sequence controls:(const Values&)params {
+    // One external edit can change both notes and knobs, even across a reset.
+    revision = instrument->project.revision;
+    undo = Undo{sequence, params};
+    [self setNeedsDisplay:YES];
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -431,6 +444,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 }
 
 - (void)singleEdit:(int)idNumber value:(float)value {
+    if (undo) undo->controls.reset();
     instrument->beginEdit(idNumber);
     instrument->edit(idNumber, value);
     instrument->endEdit(idNumber);
@@ -511,7 +525,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 - (void)changeScene:(NSMenuItem*)item {
     if (!instrument) return;
     auto& seq = instrument->project.sequence;
-    undo = seq;
+    undo = Undo{seq};
     auto& entry = seq.scenes[item.tag / 100];
     const int option = item.tag % 100;
     if (option < banks) {
@@ -621,12 +635,18 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         }
         if (i == 4) {
             if (undo) {
-                seq = *undo;
+                seq = undo->sequence;
+                if (undo->controls) {
+                    for (int id = 0; id < ParamCount; ++id)
+                        instrument->edit(id, (*undo->controls)[id]);
+                    if (seq.mode == Live || (seq.mode == Song && !seq.length()))
+                        instrument->previewing = false;
+                }
                 undo.reset();
             }
         } else {
             if (i == 2 && !clipboard) return;
-            undo = seq;
+            undo = Undo{seq};
             if (i == 0) generateBass(pattern, arc4random());
             if (i == 2) pattern = *clipboard;
             if (i == 3) pattern = {};
@@ -646,7 +666,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             return;
         }
         if (hit(muteRect(row))) {
-            undo = seq;
+            undo = Undo{seq};
             seq.mute[track] ^= 1;
             instrument->publish();
             return;
@@ -654,7 +674,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     }
     drag = gridHit(origin);
     if (drag.row < 0) return;
-    undo = seq;
+    undo = Undo{seq};
     editBank = displayBank;
     auto& value = field(pattern, drag, percussion);
     const bool accent = (event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagControl))
@@ -686,7 +706,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         auto& level = seq.levels[drumLevel - 1];
         int value = std::clamp(int(std::round(initial + dy)), 0, 100);
         if (level == value) return;
-        if (level == initial) undo = seq;
+        if (level == initial) undo = Undo{seq};
         level = value;
         instrument->publish();
         [self message:[NSString stringWithFormat:@"%@   LEVEL  %d", str(trackNames[drumLevel]), value]];
@@ -696,6 +716,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         double scale = event.modifierFlags & NSEventModifierFlagShift ? 900 : 150;
         double value = std::clamp(initial + dy / scale, 0., 1.);
         if (knob == Tempo) value = std::round(value * 100.) / 100.;
+        if (undo) undo->controls.reset();
         instrument->edit(knob, value);
         return;
     }

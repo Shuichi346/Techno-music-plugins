@@ -4,7 +4,7 @@
 
 Start by playing the factory song in the standalone app or the VST3 plug-in. Then make an eight-bar track using the same sequencer and sound controls in either format. If you still need to set up Acid Circuit, see [Build and install](../../README.md#build-and-install).
 
-- [Play the factory song](#play-the-factory-song) · [Make an eight-bar track](#make-an-eight-bar-track)
+- [Play the factory song](#play-the-factory-song) · [Compose with AI](#compose-with-ai) · [Make an eight-bar track](#make-an-eight-bar-track)
 - [Patterns and song order](#patterns-and-song-order) · [Enter steps](#enter-steps) · [Shape the sound and mix](#shape-the-sound-and-mix)
 - [Use a sample](#use-a-sample) · [Play via MIDI](#play-via-midi)
 - [Save and reopen a project](#save-and-reopen-a-project) · [Export a WAV](#export-a-wav) · [Troubleshooting](#troubleshooting)
@@ -30,6 +30,31 @@ The factory song runs for 112 bars in A minor at 138 BPM in 4/4 time. Turn down 
 <a href="../../githubreadme/acid-circuit-pattern-g.jpg"><img src="../../githubreadme/acid-circuit-pattern-g.jpg" width="480" alt="Acid Circuit VST3 editor with transport and sound controls at the top, pattern G in the step grid, the sampler waveform and the song order below"></a>
 
 *Click to enlarge. The editor shows pattern G from the 80-bar demo track Alloy 138. The factory song has a different arrangement.*
+
+## Compose with AI
+
+Build the standalone app, open the repository root as a trusted project in Codex and start a new chat. The [project configuration](../../.codex/config.toml) registers `acid_circuit`. Use `/mcp` in Codex to check the connection.
+
+### Make a new track
+
+You can start with the app closed. Try this prompt.
+
+> Use Acid Circuit to make 16 bars of acid techno in A minor at 136 BPM. Add slides to a short bass riff, drop the kick for bars 9–12 and bring back four-on-the-floor kicks for the last four bars. Save the project and WAV as Night Loop and open it in the editor.
+
+The first save creates **`~/Music/Acid Circuit/`**. Press **⇧⌘G** in Finder to open that path. The agent can use a project in this folder as a starting point or embed a WAV or AIFF sample from the same folder. It leaves existing files intact. Try asking it to save a new mix based on Night Loop with sparser hats as Night Loop 2.
+
+### Edit an open window
+
+1. In the target window, turn on **File → Allow MCP Control**. The title shows **MCP enabled**.
+2. Choose **File → Copy MCP ID**. Paste the ID into a trusted local agent with a request such as “Change just the bass in B. Slide between the last two notes and play B in LOOP.” Check your listening volume first.
+3. Check the changes in the editor. Click **UNDO** immediately to restore the previous notes and sound controls. If you changed the song while the agent was working, ask it to inspect the project again before retrying.
+4. Use **⌘S** to save the document. You can also ask the agent to save a separate copy or export a WAV. Turn off **Allow MCP Control** when finished.
+
+Local programs with the ID can read, edit, play, stop, copy and export that document, including its sample. Each window starts with sharing off. Closing the window or turning sharing off invalidates the ID. To play, bring the target document to the front in Acid Circuit and select SONG or LOOP. Use **LOAD…** in the editor to replace a live sample.
+
+### Connect another agent
+
+Use an [MCP 2026-07-28 stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) client. Set its command to the absolute path of `AcidCircuit.app/Contents/MacOS/AcidCircuit` and pass `--mcp` as the first argument. An optional second argument sets the music directory by absolute path. Legacy clients that require `initialize` are unsupported. MCP is available only in the standalone app.
 
 ## Make an eight-bar track
 

@@ -1,5 +1,7 @@
 #import "Document.h"
 #import "Editor.h"
+#import "MCPLink.h"
+#import "MusicTools.h"
 
 using namespace acid;
 
@@ -63,13 +65,20 @@ Playback playback;
 @implementation ACIDDocument {
     Standalone session;
     ACIDCircuitPanel* editor;
+    ACIDMCPLink* link;
+    NSString* editToken;
 }
 
 - (Standalone&)session { return session; }
 
+- (void)musicChanged {
+    if (link) editToken = NSUUID.UUID.UUIDString;
+    [self updateChangeCount:NSChangeDone];
+}
+
 - (void)makeWindowControllers {
     __weak ACIDDocument* document = self;
-    auto changed = [document] { [document updateChangeCount:NSChangeDone]; };
+    auto changed = [document] { [document musicChanged]; };
     session.instrument.projectEdited = changed;
     session.instrument.parameterEdited = [changed](int, float) { changed(); };
 
@@ -107,30 +116,127 @@ Playback playback;
 }
 
 - (void)close {
+    [link invalidate];
+    link = nil;
     if (playback.current == &session) playback.stop();
     [editor detach];
     [super close];
 }
 
+- (NSString*)mcpIdentifier { return link.identifier; }
+
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item {
+    if (item.action == @selector(toggleMCP:)) {
+        if ([(id)item isKindOfClass:NSMenuItem.class])
+            [(NSMenuItem*)item setState:link ? NSControlStateValueOn : NSControlStateValueOff];
+        return YES;
+    }
+    if (item.action == @selector(copyMCPID:)) return link != nil;
+    return [super validateUserInterfaceItem:item];
+}
+
+- (IBAction)toggleMCP:(id)sender {
+    if (link) {
+        [link invalidate];
+        link = nil;
+        editor.window.subtitle = @"";
+        [editor message:@"MCP access disabled."];
+        return;
+    }
+    __weak ACIDDocument* document = self;
+    link = [[ACIDMCPLink alloc] initWithHandler:^NSDictionary*(NSDictionary* request) {
+        return [document handleMCP:request];
+    }];
+    if (!link) {
+        [editor message:@"Unable to enable local MCP control."];
+        return;
+    }
+    editToken = NSUUID.UUID.UUIDString;
+    editor.window.subtitle = @"MCP enabled  ·  File → Copy MCP ID";
+    [editor message:@"Only share the ID with trusted local agents. It grants read, edit, playback and export access."];
+}
+
+- (IBAction)copyMCPID:(id)sender {
+    if (!link) return;
+    [NSPasteboard.generalPasteboard clearContents];
+    [NSPasteboard.generalPasteboard setString:link.identifier forType:NSPasteboardTypeString];
+    [editor message:@"MCP ID copied. Paste it with your instructions in a trusted local agent."];
+}
+
+- (NSDictionary*)handleMCP:(NSDictionary*)request {
+    if (!link) return nil;
+    Instrument& synth = session.instrument;
+    NSString* action = request[@"action"];
+    if ([action isEqual:@"inspect"]) {
+        NSMutableDictionary* state = [mcp::describeMusic(synth) mutableCopy];
+        state[@"revision"] = editToken;
+        state[@"playing"] = @(synth.previewing.load());
+        [editor message:@"MCP read this project."];
+        return state;
+    }
+    if ([action isEqual:@"snapshot"]) {
+        [editor message:@"MCP requested a copy for saving or export."];
+        return @{@"data": [self dataOfType:@"org.acidcircuit.project" error:nil]};
+    }
+    if ([action isEqual:@"playback"]) {
+        NSNumber* playing = request[@"playing"];
+        if (!playing || CFGetTypeID((__bridge CFTypeRef)playing) != CFBooleanGetTypeID())
+            return @{@"error": @"Expected playing to be a boolean."};
+        if (playing.boolValue) {
+            const auto& seq = synth.project.sequence;
+            if (seq.mode == Live || (seq.mode == Song && !seq.length()))
+                return @{@"error": @"Select loop or a non-empty song before playing."};
+            if (playback.current != &session)
+                return @{@"error": @"Bring the shared window to the front and check the audio output."};
+        }
+        synth.previewing = playing.boolValue;
+        [editor message:synth.previewing ? @"MCP started playback." : @"MCP stopped playback."];
+    } else if ([action isEqual:@"edit"]) {
+        if (![editToken isEqual:request[@"revision"]])
+            return @{@"error": @"The song changed. Inspect the project again before editing."};
+        if (editor.isEditing)
+            return @{@"error": @"Finish the current edit or close the sheet before editing."};
+        const Sequence before = synth.project.sequence;
+        const Values values = synth.values();
+        if (NSString* error = mcp::applyEdit(synth, request[@"edit"]))
+            return @{@"error": error};
+        if (before != synth.project.sequence || values != synth.values()) {
+            [editor rememberSequence:before controls:values];
+            [editor message:@"MCP edited the project. Click UNDO to restore the previous settings and notes."];
+        }
+    } else return @{@"error": @"Unknown editor action."};
+    return @{@"revision": editToken, @"playing": @(synth.previewing.load()),
+             @"bars": @(synth.project.sequence.length()), @"bpm": @(previewBpm(synth.values()))};
+}
+
 - (NSData*)dataOfType:(NSString*)type error:(NSError**)error {
+    return projectData(session.instrument);
+}
+
+- (BOOL)readFromData:(NSData*)data ofType:(NSString*)type error:(NSError**)error {
+    const bool ok = readProject(session.instrument, data);
+    if (ok && link) editToken = NSUUID.UUID.UUIDString;
+    if (!ok && error)
+        *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadCorruptFileError userInfo:nil];
+    return ok;
+}
+@end
+
+NSData* acid::projectData(const Instrument& instrument) {
     NSMutableData* data = [NSMutableData data];
-    session.instrument.save([&](const void* bytes, int32_t count) {
+    instrument.save([&](const void* bytes, int32_t count) {
         [data appendBytes:bytes length:count];
         return true;
     });
     return data;
 }
 
-- (BOOL)readFromData:(NSData*)data ofType:(NSString*)type error:(NSError**)error {
+bool acid::readProject(Instrument& instrument, NSData* data) {
     NSUInteger offset = 0;
-    const bool ok = session.instrument.load([&](void* bytes, int32_t count) {
+    return instrument.load([&](void* bytes, int32_t count) {
         if (static_cast<NSUInteger>(count) > data.length - offset) return false;
         [data getBytes:bytes range:NSMakeRange(offset, count)];
         offset += count;
         return true;
     });
-    if (!ok && error)
-        *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadCorruptFileError userInfo:nil];
-    return ok;
 }
-@end

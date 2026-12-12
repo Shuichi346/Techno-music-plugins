@@ -12,9 +12,17 @@ The standalone app uses the editor BPM and the default macOS output. In VST3 mod
 
 The app’s `.acidcircuit` files and VST3 state share the same stream. `AcidCircuit/src/Instrument.cpp` stores normalized parameters in ID order, the fixed-size sequence and both sample channels. Embedding the audio keeps sessions playable after the original file moves. The loader validates the complete stream before replacing the project. `Snapshots` in `Instrument.h` passes edits to the audio thread and leaves sample destruction to the UI thread.
 
+### Standalone MCP
+
+The standalone executable handles `--mcp` before starting the GUI. [MCPServer.mm](AcidCircuit/src/MCPServer.mm) uses MCP 2026-07-28 only. Codex recognized the tools once both `server/discover` and `tools/list` returned the required [cache fields](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching) (`ttlMs` and `cacheScope`). The desktop client (0.177.1) created a 16-bar project and the CLI (0.177.3) reopened it and exported a WAV.
+
+Project operations identify their target by filename or window ID. [MCPLink.mm](AcidCircuit/src/MCPLink.mm) gives each shared document a temporary local ID that also grants access to the embedded sample. [Document.mm](AcidCircuit/src/Document.mm) checks the revision to protect intervening edits. A deadline prevents queued commands from changing the song or starting playback after a timeout. The server renders from a copy so the editor stays responsive.
+
 ### Verification and limits
 
-The arm64 app and plug-in passed all seven CTest checks, including 47 Steinberg Validator tests. `AcidCircuit/tests/Standalone.mm` exercised playback and compared WAV exports before saving, after restoring a project and after starting playback. `AcidCircuit/tests/MidiInput.mm` exercised Core MIDI note handling and recovery from queue overflow. `AcidCircuit/tests/Host.mm` exercised the signed bundle, editor, transport, MIDI timing and state restoration, including rejection of truncated sample data. `AcidCircuit/tests/Tests.cpp` covered sequencing, individual voices, mutes and WAV round trips. The factory render lasted 197.78 seconds.
+The initial arm64 app and plug-in build passed seven CTest checks, including 47 Steinberg Validator tests. `AcidCircuit/tests/Standalone.mm` exercised playback and compared WAV exports before saving, after restoring a project and after starting playback. `AcidCircuit/tests/MidiInput.mm` exercised Core MIDI note handling and recovery from queue overflow. `AcidCircuit/tests/Host.mm` exercised the signed bundle, editor, transport, MIDI timing and state restoration, including rejection of truncated sample data. `AcidCircuit/tests/Tests.cpp` covered sequencing, individual voices, mutes and WAV round trips. The factory render lasted 197.78 seconds.
+
+All nine checks passed after adding MCP. `mcp` ([MCP.py](AcidCircuit/tests/MCP.py)) covers discovery, validation, file protection and rendering across server restarts. `mcp_editor` ([Standalone.mm](AcidCircuit/tests/Standalone.mm)) checks stale edits, undo, disconnection and matching controls and WAVs in SONG and LOOP. The sandbox blocked local port registration during one run. The same test passed in a regular macOS session.
 
 The app and plug-in in `build/release` passed signature verification. Commercial DAW compatibility and sound matching against physical hardware remain unverified. The ad-hoc build has no Developer ID signature or Apple notarization.
 

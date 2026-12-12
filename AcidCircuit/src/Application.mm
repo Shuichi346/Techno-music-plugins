@@ -1,4 +1,8 @@
 #import "Editor.h"
+#import "Document.h"
+#import "MCPTools.h"
+
+#include <cstring>
 
 static NSMenu* addMenu(NSString* title) {
     NSMenuItem* item = [NSApp.mainMenu addItemWithTitle:title action:nullptr keyEquivalent:@""];
@@ -21,6 +25,9 @@ static void createMenus() {
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     [file addItemWithTitle:@"Save…" action:@selector(saveDocument:) keyEquivalent:@"s"];
     [file addItemWithTitle:@"Save As…" action:@selector(saveDocumentAs:) keyEquivalent:@"S"];
+    [file addItem:NSMenuItem.separatorItem];
+    [file addItemWithTitle:@"Allow MCP Control" action:@selector(toggleMCP:) keyEquivalent:@""];
+    [file addItemWithTitle:@"Copy MCP ID" action:@selector(copyMCPID:) keyEquivalent:@""];
 
     NSMenu* edit = addMenu(@"Edit");
     [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
@@ -55,8 +62,13 @@ static void createMenus() {
 }
 @end
 
-int main() {
+int main(int argc, char* argv[]) {
     @autoreleasepool {
+        // A stdio client starts a separate process. Don't open a window,
+        // claim the audio device or restore the user's documents here.
+        if (argc > 1 && std::strcmp(argv[1], "--mcp") == 0)
+            return acid::mcp::runServer(argc, argv);
+
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         __attribute__((objc_precise_lifetime)) ACIDApplicationDelegate* delegate = [[ACIDApplicationDelegate alloc] init];

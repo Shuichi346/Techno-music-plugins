@@ -14,4 +14,6 @@ inline constexpr int editorWidth = 1120, editorHeight = 754;
 - (instancetype)initWithInstrument:(acid::Instrument*)owner standalone:(BOOL)isStandalone;
 - (void)detach;
 - (void)message:(NSString*)message;
+- (BOOL)isEditing;
+- (void)rememberSequence:(const acid::Sequence&)sequence controls:(const acid::Values&)controls;
 @end
