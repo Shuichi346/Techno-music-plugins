@@ -1,12 +1,10 @@
-#include "Plugin.h"
+#import "Editor.h"
 #include "Export.h"
 
-#import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <numbers>
 #include <optional>
 
@@ -14,7 +12,6 @@ using namespace acid;
 
 namespace {
 
-constexpr int width = 1120, height = 754;
 constexpr int lime = 0xc3fa55, orange = 0xff9665, aqua = 0x62ddda;
 constexpr int text = 0xf0f1ed, muted = 0xa0a7ab, dim = 0x717980;
 constexpr int base = 0x101214, panel = 0x1c1f22, key = 0x303539, ink = 0x121610;
@@ -161,8 +158,9 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 
 } // namespace
 
-@interface ACIDCircuitPanel : NSView {
-    Plugin* plugin;
+@implementation ACIDCircuitPanel {
+    Instrument* instrument;
+    BOOL standalone;
     NSTimer* timer;
     NSTrackingArea* tracking;
     NSString* hint;
@@ -186,14 +184,16 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     const Sample* displayedSample;
     std::array<float, 144> waveform;
 }
-- (instancetype)initWithPlugin:(Plugin*)owner;
-- (void)detach;
-@end
 
-@implementation ACIDCircuitPanel
-- (instancetype)initWithPlugin:(Plugin*)owner {
-    if ((self = [super initWithFrame:rect(0, 0, width, height)])) {
-        plugin = owner;
++ (dispatch_group_t)exports {
+    static dispatch_group_t group = dispatch_group_create();
+    return group;
+}
+
+- (instancetype)initWithInstrument:(Instrument*)owner standalone:(BOOL)isStandalone {
+    if ((self = [super initWithFrame:rect(0, 0, editorWidth, editorHeight)])) {
+        standalone = isStandalone;
+        instrument = owner;
         revision = owner->project.revision;
         follow = true;
         displayBank = owner->project.sequence.selected;
@@ -209,9 +209,9 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     return self;
 }
 - (void)refresh {
-    if (!plugin) return;
-    if (revision != plugin->project.revision) {
-        revision = plugin->project.revision;
+    if (!instrument) return;
+    if (revision != instrument->project.revision) {
+        revision = instrument->project.revision;
         undo.reset();
         drag = {};
     }
@@ -219,14 +219,14 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         notice = nil;
         [self setNeedsDisplay:YES];
     }
-    const int step = plugin->playingStep.load();
-    const int tempo = plugin->hostTempo.load();
-    const int meter = int(plugin->peak.load() * 100);
-    const bool preview = plugin->previewing.load();
-    const Values params = plugin->values();
-    const auto& seq = plugin->project.sequence;
+    const int step = instrument->playingStep.load();
+    const int tempo = instrument->hostTempo.load();
+    const int meter = int(instrument->peak.load() * 100);
+    const bool preview = instrument->previewing.load();
+    const Values params = instrument->values();
+    const auto& seq = instrument->project.sequence;
     if (lastStep != step || lastTempo != tempo || lastMeter != meter || lastPreview != preview
-        || lastParams != params || lastSequence != seq || displayedSample != plugin->project.sample.get()) {
+        || lastParams != params || lastSequence != seq || displayedSample != instrument->project.sample.get()) {
         lastStep = step;
         lastTempo = tempo;
         lastMeter = meter;
@@ -238,9 +238,9 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 }
 - (void)detach {
     [timer invalidate];
-    if (plugin && knob >= 0) plugin->endEdit(knob);
-    if (plugin) plugin->previewing = false;
-    plugin = nullptr;
+    if (instrument && knob >= 0) instrument->endEdit(knob);
+    if (instrument) instrument->previewing = false;
+    instrument = nullptr;
 }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -262,19 +262,19 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     for (int i = 0; i < 3; ++i)
         line(point(22 + i * 10, 44), point(33 + i * 10, 22), lime, 5.5);
     label(@"ACID CIRCUIT", rect(69, 15, 180, 36), text, 22, false, false, NSFontWeightHeavy);
-    const int bpm = plugin->hostTempo.load();
-    const bool playing = plugin->previewing.load();
+    const int bpm = instrument->hostTempo.load();
+    const bool playing = instrument->previewing.load();
     fill(bpmRect, panel, 5);
     label([NSString stringWithFormat:@"%d", bpm ?: previewBpm(p)], rect(255, 17, 48, 32), lime, 19, true, true);
     label(bpm ? @"HOST" : @"BPM", rect(301, 17, 35, 32), muted, 10);
-    button(bpm ? @"SYNC" : playing ? @"STOP" : @"PREVIEW", playRect, bpm || playing ? lime : 0);
+    button(bpm ? @"SYNC" : playing ? @"STOP" : standalone ? @"PLAY" : @"PREVIEW", playRect, bpm || playing ? lime : 0);
     for (int i = 0; i < 3; ++i)
         button(@[@"LOOP", @"SONG", @"MIDI"][i], modeRect(i), seq.mode == i ? lime : 0);
     fill(rect(680, 17, 141, 32), panel, 4);
     label(@"BAR", rect(686, 17, 30, 32), muted, 10);
     label([NSString stringWithFormat:@"%03d", step < 0 ? 1 : step / 16 + 1], rect(716, 17, 41, 32), text, 16, true, true);
     label([NSString stringWithFormat:@"· %02d", step < 0 ? 1 : step % 16 + 1], rect(758, 17, 52, 32), lime, 16, true, true);
-    float peak = plugin->peak.load();
+    float peak = instrument->peak.load();
     for (int i = 0; i < 18; ++i)
         fill(rect(838 + 6 * i, 26, 4, 14), peak > std::pow(10.f, (i - 17) * .09f) ? (i > 14 ? orange : lime) : key, 1);
     button(exporting ? @"RENDERING…" : @"EXPORT WAV  ↗", exportRect, text, !exporting);
@@ -353,7 +353,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     label(@"SAMPLER", rect(32, 588, 106, 25), aqua, 12, false, false, NSFontWeightBold);
     button(@"LOAD…", loadRect);
     fill(sampleRect, base, 4);
-    const Sample& sample = *plugin->project.sample;
+    const Sample& sample = *instrument->project.sample;
     if (displayedSample != &sample) {
         displayedSample = &sample;
         waveform.fill(0);
@@ -377,10 +377,10 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 }
 - (void)drawRect:(NSRect)dirty {
     fill(self.bounds, base);
-    if (!plugin) return;
-    auto p = plugin->values();
-    auto& seq = plugin->project.sequence;
-    const int step = plugin->playingStep.load();
+    if (!instrument) return;
+    auto p = instrument->values();
+    auto& seq = instrument->project.sequence;
+    const int step = instrument->playingStep.load();
     const int scene = step < 0 || seq.mode != Song ? -1 : seq.sceneAt(step / steps);
     const int active = scene >= 0 ? seq.scenes[scene].bank : step >= 0 ? seq.selected : -1;
     [self drawHeader:p sequence:seq playhead:step];
@@ -416,8 +416,12 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     else if (NSPointInRect(pt, sampleRect)) hint = @"Click the waveform to audition the sample. Option-click to restore Orbit Am.";
     else if (NSPointInRect(pt, loadRect)) hint = @"Import a mono or stereo WAV or AIFF. Maximum 1,440,000 frames.";
     else if (NSPointInRect(pt, exportRect)) hint = @"Render the entire song at the preview tempo, including all pattern edits and mutes.";
-    else if (NSPointInRect(pt, bpmRect)) hint = @"Drag vertically for preview and WAV tempo. The host controls tempo during DAW playback.";
-    else if (NSPointInRect(pt, playRect)) hint = @"Preview with the DAW stopped. For MIDI mode, play notes on your controller.";
+    else if (NSPointInRect(pt, bpmRect)) hint = standalone
+        ? @"Drag vertically to set playback and WAV tempo. Double-click to reset to 138 BPM."
+        : @"Drag vertically for preview and WAV tempo. The host controls tempo during DAW playback.";
+    else if (NSPointInRect(pt, playRect)) hint = standalone
+        ? @"Click or press Space to play from the start or stop. In MIDI mode, play notes on your controller."
+        : @"Preview with the DAW stopped. For MIDI mode, play notes on your controller.";
     else if (pt.y < 67) hint = @"LOOP repeats the selected pattern. SONG plays the arrangement once. MIDI disables the sequencer.";
     else if (pt.y < 211 || pt.y >= 580) hint = @"Drag vertically to adjust   ·   Shift for precision   ·   Double-click to reset";
     else if (pt.y < 251) hint = @"Select a bank to edit it. NEW BASS generates a line in A minor. UNDO restores the previous sequence edit.";
@@ -427,9 +431,9 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 }
 
 - (void)singleEdit:(int)idNumber value:(float)value {
-    plugin->beginEdit(idNumber);
-    plugin->edit(idNumber, value);
-    plugin->endEdit(idNumber);
+    instrument->beginEdit(idNumber);
+    instrument->edit(idNumber, value);
+    instrument->endEdit(idNumber);
 }
 
 - (void)loadAudio {
@@ -437,13 +441,13 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     picker.allowedContentTypes = @[UTTypeWAV, UTTypeAIFF];
     picker.allowsMultipleSelection = NO;
     [picker beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
-        if (response != NSModalResponseOK || !self->plugin) return;
+        if (response != NSModalResponseOK || !self->instrument) return;
         std::string error;
         auto clip = loadSample(picker.URL.fileSystemRepresentation, error);
         if (clip) {
-            self->plugin->project.sample = std::move(clip);
-            self->plugin->publish();
-            self->plugin->strike = tracks - 1;
+            self->instrument->project.sample = std::move(clip);
+            self->instrument->publish();
+            self->instrument->strike = tracks - 1;
         } else {
             [self message:str(error.c_str())];
         }
@@ -451,7 +455,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
 }
 - (void)exportSong {
     if (exporting) return;
-    if (!plugin->project.sequence.length()) {
+    if (!instrument->project.sequence.length()) {
         [self message:@"Choose at least one song slot before exporting."];
         return;
     }
@@ -460,15 +464,15 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     picker.nameFieldStringValue = @"Acid Circuit.wav";
     picker.prompt = @"Export";
     picker.message = [NSString stringWithFormat:@"Full song   ·   %d BPM   ·   48 kHz   ·   24-bit stereo",
-                      previewBpm(plugin->values())];
+                      previewBpm(instrument->values())];
     [picker beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
-        if (response != NSModalResponseOK || !self->plugin) return;
+        if (response != NSModalResponseOK || !self->instrument) return;
         self->exporting = true;
         [self setNeedsDisplay:YES];
         NSURL* url = picker.URL;
-        const auto snapshot = self->plugin->project;
-        const auto params = self->plugin->values();
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const auto snapshot = self->instrument->project;
+        const auto params = self->instrument->values();
+        dispatch_group_async(ACIDCircuitPanel.exports, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             @autoreleasepool {
                 auto bytes = renderSong(snapshot.sequence, *snapshot.sample, params);
                 NSData* data = [NSData dataWithBytesNoCopy:bytes.data() length:bytes.size() freeWhenDone:NO];
@@ -485,7 +489,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     }];
 }
 - (void)editScene:(int)index {
-    Scene entry = plugin->project.sequence.scenes[index];
+    Scene entry = instrument->project.sequence.scenes[index];
     NSMenu* menu = [[NSMenu alloc] initWithTitle:@"Song slot"];
     for (int bank = 0; bank < banks; ++bank) {
         auto* item = [menu addItemWithTitle:[@"Pattern " stringByAppendingString:bankName(bank)]
@@ -505,8 +509,8 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     [menu popUpMenuPositioningItem:nil atLocation:sceneRect(index).origin inView:self];
 }
 - (void)changeScene:(NSMenuItem*)item {
-    if (!plugin) return;
-    auto& seq = plugin->project.sequence;
+    if (!instrument) return;
+    auto& seq = instrument->project.sequence;
     undo = seq;
     auto& entry = seq.scenes[item.tag / 100];
     const int option = item.tag % 100;
@@ -514,7 +518,24 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         entry.bank = option;
         if (!entry.bars) entry.bars = 1;
     } else entry.bars = option - 10;
-    plugin->publish();
+    instrument->publish();
+}
+
+- (void)togglePlayback {
+    if (!instrument) return;
+    if (self.retryAudio && !self.retryAudio()) return;
+    if (instrument->hostTempo) [self message:@"Transport follows the DAW while it is playing."];
+    else if (instrument->project.sequence.mode == Live)
+        [self message:@"MIDI mode is ready. Select LOOP or SONG for sequencer playback."];
+    else instrument->previewing = !instrument->previewing.load();
+}
+- (BOOL)acceptsFirstResponder { return standalone; }
+- (void)keyDown:(NSEvent*)event {
+    if (standalone && [event.characters isEqualToString:@" "]) {
+        if (!event.isARepeat) [self togglePlayback];
+        return;
+    }
+    [super keyDown:event];
 }
 
 - (void)rightMouseDown:(NSEvent*)event {
@@ -522,17 +543,15 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     if (gridHit(pt).row >= 0) [self mouseDown:event];
 }
 - (void)mouseDown:(NSEvent*)event {
-    if (!plugin) return;
+    if (!instrument) return;
     [self setNeedsDisplay:YES];
     origin = [self convertPoint:event.locationInWindow fromView:nil];
     auto hit = [&](NSRect r) { return NSPointInRect(origin, r); };
-    auto& seq = plugin->project.sequence;
+    auto& seq = instrument->project.sequence;
     auto& pattern = seq.patterns[displayBank];
-    const auto p = plugin->values();
+    const auto p = instrument->values();
     if (hit(playRect)) {
-        if (plugin->hostTempo) [self message:@"Transport follows the DAW while it is playing."];
-        else if (seq.mode == Live) [self message:@"MIDI mode is ready. Select LOOP or SONG for sequencer playback."];
-        else plugin->previewing = !plugin->previewing.load();
+        [self togglePlayback];
         return;
     }
     for (int i = 0; i < 3; ++i) {
@@ -540,8 +559,8 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             if (i == PatternLoop) seq.selected = displayBank;
             if (i == Song) follow = true;
             seq.mode = i;
-            if (i == Live) plugin->previewing = false;
-            plugin->publish();
+            if (i == Live) instrument->previewing = false;
+            instrument->publish();
             return;
         }
     }
@@ -550,7 +569,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         follow = !follow;
         if (!follow) {
             seq.selected = displayBank;
-            plugin->publish();
+            instrument->publish();
         }
         return;
     }
@@ -558,10 +577,10 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     if (hit(loadRect)) { [self loadAudio]; return; }
     if (hit(sampleRect)) {
         if (event.modifierFlags & NSEventModifierFlagOption) {
-            plugin->project.sample = factorySample();
-            plugin->publish();
+            instrument->project.sample = factorySample();
+            instrument->publish();
         }
-        plugin->strike = tracks - 1;
+        instrument->strike = tracks - 1;
         return;
     }
     if (hit(waveRect)) { [self singleEdit:Square value:origin.x > NSMidX(waveRect)]; return; }
@@ -569,7 +588,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
     for (int i = 0; i < ParamCount; ++i) {
         if (i == Square || i == Reverse) continue;
         if (i == Tempo ? hit(bpmRect) : hit(knobRect(i))) {
-            if (i == Tempo && plugin->hostTempo) {
+            if (i == Tempo && instrument->hostTempo) {
                 [self message:@"Stop the DAW to adjust the preview and WAV tempo."];
                 return;
             }
@@ -577,7 +596,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             else {
                 knob = i;
                 initial = p[i];
-                plugin->beginEdit(i);
+                instrument->beginEdit(i);
             }
             return;
         }
@@ -589,7 +608,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             follow = false;
             displayBank = i;
             seq.selected = i;
-            plugin->publish();
+            instrument->publish();
             return;
         }
     }
@@ -612,7 +631,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             if (i == 2) pattern = *clipboard;
             if (i == 3) pattern = {};
         }
-        plugin->publish();
+        instrument->publish();
         return;
     }
     for (int row = 0; row < 12; ++row) {
@@ -623,13 +642,13 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
                 drumLevel = track;
                 initial = seq.levels[track - 1];
             }
-            plugin->strike = track ? track : 33 * tracks;
+            instrument->strike = track ? track : 33 * tracks;
             return;
         }
         if (hit(muteRect(row))) {
             undo = seq;
             seq.mute[track] ^= 1;
-            plugin->publish();
+            instrument->publish();
             return;
         }
     }
@@ -648,28 +667,28 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             pattern.accents[drag.column] ^= 1;
             drag = {};
         }
-        if (plugin->playingStep < 0) plugin->strike = value * tracks;
+        if (instrument->playingStep < 0) instrument->strike = value * tracks;
     } else {
         if (drag.row >= 3 && accent) value = value == 2 ? 1 : 2;
         else value = value ? 0 : 1;
         paint = value;
-        if (drag.row >= 3 && value && plugin->playingStep < 0) plugin->strike = trackFor(drag.row, percussion);
+        if (drag.row >= 3 && value && instrument->playingStep < 0) instrument->strike = trackFor(drag.row, percussion);
         if (event.type == NSEventTypeRightMouseDown) drag = {};
     }
-    plugin->publish();
+    instrument->publish();
 }
 - (void)mouseDragged:(NSEvent*)event {
-    if (!plugin) return;
+    if (!instrument) return;
     auto pt = [self convertPoint:event.locationInWindow fromView:nil];
     double dy = origin.y - pt.y;
     if (drumLevel > 0) {
-        auto& seq = plugin->project.sequence;
+        auto& seq = instrument->project.sequence;
         auto& level = seq.levels[drumLevel - 1];
         int value = std::clamp(int(std::round(initial + dy)), 0, 100);
         if (level == value) return;
         if (level == initial) undo = seq;
         level = value;
-        plugin->publish();
+        instrument->publish();
         [self message:[NSString stringWithFormat:@"%@   LEVEL  %d", str(trackNames[drumLevel]), value]];
         return;
     }
@@ -677,11 +696,11 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         double scale = event.modifierFlags & NSEventModifierFlagShift ? 900 : 150;
         double value = std::clamp(initial + dy / scale, 0., 1.);
         if (knob == Tempo) value = std::round(value * 100.) / 100.;
-        plugin->edit(knob, value);
+        instrument->edit(knob, value);
         return;
     }
     if (drag.row < 0) return;
-    auto& pattern = plugin->project.sequence.patterns[editBank];
+    auto& pattern = instrument->project.sequence.patterns[editBank];
     if (drag.row == 0) {
         if (!pitchMoved && std::abs(dy) < 3) return;
         pitchMoved = true;
@@ -689,7 +708,7 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
         auto& previous = field(pattern, drag, percussion);
         if (note == previous) return;
         previous = note;
-        if (plugin->playingStep < 0) plugin->strike = note * tracks;
+        if (instrument->playingStep < 0) instrument->strike = note * tracks;
     } else {
         auto next = gridHit(pt);
         if (next.row != drag.row || next.column == drag.column) return;
@@ -699,56 +718,19 @@ uint8_t& field(acid::Pattern& p, CellHit hit, bool percussion) {
             field(pattern, drag, percussion) = paint;
         }
     }
-    plugin->publish();
+    instrument->publish();
 }
 - (void)mouseUp:(NSEvent*)event {
-    if (!plugin) return;
-    if (knob >= 0) plugin->endEdit(knob);
+    if (!instrument) return;
+    if (knob >= 0) instrument->endEdit(knob);
     knob = -1;
     drumLevel = 0;
     [self setNeedsDisplay:YES];
     if (drag.row == 0 && startingPitch && !pitchMoved) {
-        auto& pattern = plugin->project.sequence.patterns[editBank];
+        auto& pattern = instrument->project.sequence.patterns[editBank];
         field(pattern, drag, percussion) = 0;
-        plugin->publish();
+        instrument->publish();
     }
     drag = {};
 }
 @end
-
-namespace acid {
-using namespace Steinberg;
-class Editor final : public CPluginView {
-public:
-    explicit Editor(Plugin* owner) : plugin(owner) {
-        setRect(ViewRect(0, 0, width, height));
-    }
-    ~Editor() override { removePanel(); }
-    tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
-        return type && std::strcmp(type, kPlatformTypeNSView) == 0 ? kResultTrue : kResultFalse;
-    }
-    tresult PLUGIN_API attached(void* parent, FIDString type) override {
-        if (!parent || view || isPlatformTypeSupported(type) != kResultTrue) return kResultFalse;
-        NSView* container = (__bridge NSView*)parent;
-        view = [[ACIDCircuitPanel alloc] initWithPlugin:plugin.get()];
-        [container addSubview:view];
-        return CPluginView::attached(parent, type);
-    }
-    tresult PLUGIN_API removed() override {
-        removePanel();
-        return CPluginView::removed();
-    }
-private:
-    void removePanel() {
-        [view detach];
-        [view removeFromSuperview];
-        view = nil;
-    }
-    IPtr<Plugin> plugin;
-    ACIDCircuitPanel* __strong view = nil;
-};
-
-IPlugView* PLUGIN_API Plugin::createView(FIDString name) {
-    return name && std::strcmp(name, Vst::ViewType::kEditor) == 0 ? new Editor(this) : nullptr;
-}
-} // namespace acid

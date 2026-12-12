@@ -4,19 +4,37 @@
 
 ### Acid Circuit playback and export
 
-The DAW supplies tempo and musical position during playback. Song mode starts at the project origin and plays the arrangement once. Loop mode repeats the selected pattern. MIDI mode disables the sequencer. Some hosts suspend processing when stopped, which can prevent local preview.
+The standalone app uses the editor BPM and the default macOS output. In VST3 mode the DAW supplies tempo and musical position during playback. Song mode starts at the project origin and plays the arrangement once. Loop mode repeats the selected pattern. MIDI mode disables the sequencer. Some hosts suspend processing when stopped, which can prevent local preview.
 
 `AcidCircuit/src/Export.cpp` renders the entire arrangement with the current settings and preview BPM, even when the editor is in Loop or MIDI mode. It adds three seconds for the tail. Use the DAW's bounce function to capture host tempo changes, automation, external MIDI or downstream effects.
 
 ### Project recall and audio processing
 
-`AcidCircuit/src/Plugin.cpp` stores normalized parameters in ID order, the fixed-size sequence and both sample channels. Embedding the audio keeps sessions playable after the original file moves. The loader validates the complete stream before replacing the project. `Snapshots` in `Plugin.h` passes edits to the audio thread and leaves sample destruction to the UI thread.
+The app’s `.acidcircuit` files and VST3 state share the same stream. `AcidCircuit/src/Instrument.cpp` stores normalized parameters in ID order, the fixed-size sequence and both sample channels. Embedding the audio keeps sessions playable after the original file moves. The loader validates the complete stream before replacing the project. `Snapshots` in `Instrument.h` passes edits to the audio thread and leaves sample destruction to the UI thread.
 
 ### Verification and limits
 
-The clean arm64 build passed all four CTest checks, including 47 Steinberg Validator tests. `AcidCircuit/tests/Host.mm` exercised the signed bundle, editor, transport, MIDI timing and state restoration, including rejection of truncated sample data. `AcidCircuit/tests/Tests.cpp` covered sequencing, individual voices, mutes and WAV round trips. The factory render lasted 197.78 seconds.
+The arm64 app and plug-in passed all seven CTest checks, including 47 Steinberg Validator tests. `AcidCircuit/tests/Standalone.mm` exercised playback and compared WAV exports before saving, after restoring a project and after starting playback. `AcidCircuit/tests/MidiInput.mm` exercised Core MIDI note handling and recovery from queue overflow. `AcidCircuit/tests/Host.mm` exercised the signed bundle, editor, transport, MIDI timing and state restoration, including rejection of truncated sample data. `AcidCircuit/tests/Tests.cpp` covered sequencing, individual voices, mutes and WAV round trips. The factory render lasted 197.78 seconds.
 
-The installed and unpacked bundles passed signature verification. Commercial DAW compatibility and sound matching against physical hardware remain unverified. The ad-hoc build has no Developer ID signature or Apple notarization.
+The app and plug-in in `build/release` passed signature verification. Commercial DAW compatibility and sound matching against physical hardware remain unverified. The ad-hoc build has no Developer ID signature or Apple notarization.
+
+### Standalone project recall
+
+A separate check used the instrument state extracted from the original *Alloy 138* SoundCraft session. The standalone document code saved and reopened a separate `.acidcircuit` file for each mode. In both SONG and LOOP, all 24 parameters retained their full-precision values through 10.24 seconds of playback. Full-song WAV exports before saving, after reopening, after the first audio block and at 10.24 seconds each matched the original WAV byte for byte.
+
+These seven controls illustrate the difference from the earlier SoundCraft test. Values are rounded as displayed in the editor.
+
+| Control | Saved | Standalone after PLAY | SoundCraft 0.21.0 after host playback started |
+| --- | ---: | ---: | ---: |
+| CUTOFF | 34 | 34 | 42 |
+| RESO | 85 | 85 | 78 |
+| ENV MOD | 76 | 76 | 66 |
+| DRIVE | 47 | 47 | 32 |
+| SWING | 20 | 20 | 14 |
+| ECHO | 43 | 43 | 36 |
+| MASTER | 74 | 74 | 79 |
+
+`Standalone::render` in `AcidCircuit/src/Document.h` starts each block with the instrument's current values. Only the VST3 path processes parameter changes from a DAW. The [SoundCraft recall issue](#soundcraft-0210-session-recall) remains unresolved.
 
 ### SoundCraft 0.21.0 session recall
 

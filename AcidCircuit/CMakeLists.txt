@@ -30,40 +30,83 @@ FetchContent_Declare(vst3sdk
 FetchContent_MakeAvailable(vst3sdk)
 set(public_sdk "${vst3sdk_SOURCE_DIR}/public.sdk")
 
-add_library(circuit STATIC src/Voices.cpp src/Sampler.cpp src/Sequence.cpp src/Engine.cpp src/Export.cpp)
+add_library(circuit STATIC src/Voices.cpp src/Sampler.cpp src/Sequence.cpp src/Engine.cpp src/Export.cpp
+    src/Instrument.cpp)
 target_include_directories(circuit PUBLIC src)
 target_link_libraries(circuit PUBLIC "-framework AudioToolbox" "-framework CoreFoundation")
 target_compile_options(circuit PRIVATE -Wall -Wextra -Wpedantic)
 
+add_library(circuit_editor STATIC src/Editor.mm)
+target_compile_options(circuit_editor PRIVATE -fobjc-arc -Wall -Wextra)
+target_link_libraries(circuit_editor PUBLIC circuit "-framework AppKit" "-framework UniformTypeIdentifiers")
+
+function(prepare_bundle target plist)
+    set(bundle "$<TARGET_BUNDLE_DIR:${target}>")
+    set(resources "${bundle}/Contents/Resources")
+    set_target_properties(${target} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/${plist}"
+        XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE;${vst3sdk_SOURCE_DIR}/LICENSE.txt;${CMAKE_CURRENT_SOURCE_DIR}/${plist}"
+    )
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${resources}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${resources}/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vst3sdk_SOURCE_DIR}/LICENSE.txt" "${resources}/VST3-SDK-LICENSE.txt"
+        COMMAND /usr/bin/codesign --force --sign - "${bundle}"
+        VERBATIM
+    )
+endfunction()
+
+add_library(circuit_devices STATIC src/AudioOutput.mm src/MidiInput.mm)
+target_compile_options(circuit_devices PRIVATE -fobjc-arc -Wall -Wextra)
+target_link_libraries(circuit_devices PUBLIC circuit "-framework CoreMIDI")
+
+set(app_icon "${CMAKE_CURRENT_BINARY_DIR}/AcidCircuit.icns")
+add_custom_command(OUTPUT "${app_icon}"
+    COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/resources/MakeIcon.sh"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/AcidCircuit.svg" "${app_icon}"
+    DEPENDS resources/AcidCircuit.svg resources/MakeIcon.sh
+    VERBATIM
+)
+set_source_files_properties("${app_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+add_executable(AcidCircuitApp MACOSX_BUNDLE src/Application.mm src/Document.mm "${app_icon}")
+set_target_properties(AcidCircuitApp PROPERTIES OUTPUT_NAME AcidCircuit)
+target_compile_options(AcidCircuitApp PRIVATE -fobjc-arc -Wall -Wextra)
+target_link_libraries(AcidCircuitApp PRIVATE circuit_editor circuit_devices)
+prepare_bundle(AcidCircuitApp AppInfo.plist.in)
+set_property(TARGET AcidCircuitApp APPEND PROPERTY LINK_DEPENDS "${app_icon}")
+
 add_library(AcidCircuit MODULE
-    src/Plugin.cpp src/Editor.mm
+    src/Plugin.cpp src/PluginView.mm
     "${public_sdk}/source/main/macmain.cpp"
     "${public_sdk}/source/vst/vstsinglecomponenteffect.cpp"
 )
-set_source_files_properties(src/Editor.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-target_link_libraries(AcidCircuit PRIVATE circuit sdk "-framework AppKit" "-framework UniformTypeIdentifiers")
+set_source_files_properties(src/PluginView.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+target_link_libraries(AcidCircuit PRIVATE circuit_editor sdk)
 target_compile_definitions(AcidCircuit PRIVATE ACID_VERSION="${PROJECT_VERSION}")
-set_target_properties(AcidCircuit PROPERTIES
-    BUNDLE TRUE BUNDLE_EXTENSION vst3 PREFIX ""
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-    XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO
-    LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE;${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-)
+set_target_properties(AcidCircuit PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3 PREFIX "")
 add_dependencies(AcidCircuit moduleinfotool validator)
+prepare_bundle(AcidCircuit Info.plist.in)
 set(bundle "$<TARGET_BUNDLE_DIR:AcidCircuit>")
-set(resources "${bundle}/Contents/Resources")
+# The SDK loads the signed module to inspect it. Seal the generated metadata too.
 add_custom_command(TARGET AcidCircuit POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${resources}"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${resources}/LICENSE.txt"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vst3sdk_SOURCE_DIR}/LICENSE.txt" "${resources}/VST3-SDK-LICENSE.txt"
-    COMMAND /usr/bin/codesign --force --sign - "${bundle}"
     COMMAND $<TARGET_FILE:moduleinfotool> -create -version ${PROJECT_VERSION}
-        -path "${bundle}" -output "${resources}/moduleinfo.json"
+        -path "${bundle}" -output "${bundle}/Contents/Resources/moduleinfo.json"
     COMMAND /usr/bin/codesign --force --sign - "${bundle}"
     VERBATIM
 )
 
 enable_testing()
+add_test(NAME app_signature COMMAND /usr/bin/codesign --verify --strict --verbose=2 "$<TARGET_BUNDLE_DIR:AcidCircuitApp>")
+add_executable(circuit_midi_tests tests/MidiInput.mm)
+target_compile_options(circuit_midi_tests PRIVATE -fobjc-arc)
+target_link_libraries(circuit_midi_tests PRIVATE circuit_devices)
+add_test(NAME midi COMMAND circuit_midi_tests)
+add_executable(circuit_app_tests tests/Standalone.mm src/Document.mm)
+target_compile_options(circuit_app_tests PRIVATE -fobjc-arc -Wall -Wextra)
+target_link_libraries(circuit_app_tests PRIVATE circuit_editor circuit_devices)
+add_test(NAME standalone COMMAND circuit_app_tests)
+
 add_test(NAME signature COMMAND /usr/bin/codesign --verify --strict --verbose=2 "${bundle}")
 add_test(NAME validator COMMAND $<TARGET_FILE:validator> "${bundle}")
 add_executable(circuit_tests tests/Tests.cpp)
@@ -75,3 +118,7 @@ set_source_files_properties(tests/Host.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc
 target_link_libraries(circuit_host PRIVATE sdk_hosting "-framework AppKit" "-framework CoreFoundation")
 add_dependencies(circuit_host AcidCircuit)
 add_test(NAME host COMMAND circuit_host "${bundle}" "${CMAKE_CURRENT_BINARY_DIR}/Editor.png")
+
+set_tests_properties(engine PROPERTIES LABELS "app;vst3")
+set_tests_properties(app_signature standalone midi PROPERTIES LABELS app)
+set_tests_properties(signature validator host PROPERTIES LABELS vst3)
