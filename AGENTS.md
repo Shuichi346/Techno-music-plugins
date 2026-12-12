@@ -16,4 +16,5 @@ ctest --test-dir build/release --output-on-failure
 ## Compatibility
 
 - Preserve the VST3 class ID in `AcidCircuit/src/Plugin.cpp` and existing parameter IDs in `AcidCircuit/src/Sequence.h`. When changing the serialized layout, version the stream and test restoration of existing sessions in `AcidCircuit/tests/Host.mm`.
+- When checking DAW session recall after parameter or state changes, compare edited controls and internal WAV exports before closing, after reopening and after starting host playback. See the [SoundCraft recall case](NOTES.md#soundcraft-0210-session-recall).
 - Keep sample decoding, allocation and destruction off the audio thread. Use the existing `Snapshots` handoff for project edits.
