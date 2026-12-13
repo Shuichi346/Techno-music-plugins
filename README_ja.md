@@ -9,7 +9,11 @@
 
 # Acid Circuit
 
-Apple Silicon搭載のMacでアシッドテクノを作るためのVST3音源です。TB-303を参考にしたベースシンセ、TR-808系のドラム16音色、ワンショットサンプルを同じ画面で打ち込めます。パターンを並べて曲を組み立て、ステレオWAVに書き出せます。
+Acid Circuitは、Apple Silicon搭載のMacでアシッドテクノを作るための音源です。**単体アプリ**と**VST3プラグイン**で同じC++音源と編集画面を使えます。TB-303を参考にしたベースシンセ、TR-808系のドラム16音色、ワンショットサンプルを打ち込めます。16ステップのパターンを8個まで使い、曲を最大16区間に分けてステレオWAVに書き出せます。
+
+**使い方は[日本語の操作ガイド](AcidCircuit/docs/USER_GUIDE_ja.md)をご覧ください。** 初期曲の再生から、8小節の曲作り、プロジェクトの保存、WAV書き出しまでを順に説明しています。
+
+単体版に内蔵したMCPサーバーを使って、[Codexにテクノの制作を頼む](#codexで作曲する)こともできます。
 
 **[「Alloy 138」を試聴する（MP3・約35秒・817 KiB）](githubreadme/alloy-138.mp3?raw=true)**
 
@@ -17,41 +21,43 @@ SoundCraftでAcid Circuitを1台だけ使って制作した、138 BPM・全80小
 
 <a href="githubreadme/acid-circuit-pattern-g.jpg"><img src="githubreadme/acid-circuit-pattern-g.jpg" alt="SoundCraftで開いたAcid Circuit。パターンGのベースのスライド、ドラム、Alloy-Aの波形と全80小節の曲順" width="480"></a>
 
-*「Alloy 138」のパターンG。画像をクリックすると原寸で確認できます。*
+*VST3版で開いた「Alloy 138」のパターンG。画像をクリックすると原寸で確認できます。*
 
 ## ビルドとインストール
 
-Apple Silicon搭載のMac、macOS 26以降、VST3対応DAW、Xcodeコマンドラインツール、CMake 3.28以降、Ninja、Gitが必要です。初回はCMakeがSteinberg VST3 SDK 3.8.0 build 66を取得します。リポジトリ直下で次のコマンドを実行します。
+**macOS 26以降**のApple Silicon搭載Mac、Xcodeコマンドラインツール、CMake 3.28以降、Ninja、Gitが必要です。初回は単体版だけをビルドする場合も、Steinberg VST3 SDK 3.8.0 build 66をダウンロードします。
+
+リポジトリ直下で次のコマンドを実行すると、両方をビルドしてテストします。
 
 ```sh
-cmake -S AcidCircuit -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
-cmake --build build/release --parallel 6
-ctest --test-dir build/release --output-on-failure
+./script/build.sh
 ```
 
-`build/release/AcidCircuit.vst3` を `~/Library/Audio/Plug-Ins/VST3/` にコピーし、DAWでプラグイン一覧を更新します。ビルドにはAd-hoc署名を使用します。Appleの公証は受けていません。
+| 形式 | 個別にビルド・テストする場合 | 出力先とインストール方法 |
+| --- | --- | --- |
+| 単体アプリ | `./script/build.sh app` | `build/release/AcidCircuit.app` をそのまま開けます。DAWは不要です。 |
+| VST3プラグイン | `./script/build.sh vst3` | `build/release/AcidCircuit.vst3` を `~/Library/Audio/Plug-Ins/VST3/` にコピーし、DAWでプラグイン一覧を更新します。 |
 
-## 最初のパターンをアレンジする
+単体版のビルド、テスト、起動を一度に行うには `./script/build_and_run.sh` を実行します。ビルド時にアドホック署名と署名の検証を行います。自動インストールとAppleの公証は行いません。
 
-1. インストゥルメントトラックに **Acid Circuit** を挿します。DAWを **138 BPM・4/4拍子** に設定し、**SONG** のまま先頭から再生します。MIDIクリップを置かずに、Aマイナーの初期曲が112小節流れます。
-2. **LOOP** とパターン **A** を選び、**BASS** の音を上下にドラッグして音程を変えます。隣り合う2音のうち、手前に **SLIDE**、次に **ACCENT** を付け、**CUTOFF** をゆっくり上げて響きの変化を聴いてみてください。
-3. **DRUMS** でキックとハイハットを打ち込みます。**PERC** に切り替えると残りの8音色も使えます。**LOAD** でWAVかAIFFを1音読み込み、**SAMPLE** の行をクリックして鳴らす位置を決めます。
-4. **COPY** を押し、上書きしてよいパターンを選んで **PASTE** を押します。コピーを編集し、画面下の **SONG** の各区間をクリックしてパターンと小節数を指定します。16ステップのパターンを8個、曲の区間を16個まで使えます。
-5. DAWを止めてプレビュー用BPMを確認します。**EXPORT WAV** はそのテンポで全曲を48 kHz・24 bitのステレオWAVに書き出します。DAWのテンポ変化やオートメーション、外部MIDI、トラックのエフェクトも含める場合はDAW側で書き出します。
+## Codexで作曲する
 
-音色の調整、MIDIノートの割り当て、サンプラーの仕様は[日本語の操作ガイド](AcidCircuit/README.md)にまとめています。
+1. `./script/build.sh app` または上記の一括ビルドで単体版を作ります。
+2. Codexでリポジトリ直下を信頼済みのプロジェクトとして開き、新しいチャットを開始します。`/mcp` で[プロジェクト専用の設定](.codex/config.toml)に登録した `acid_circuit` を確認します。
+3. 次のように依頼します。アプリを閉じたままでも新曲を作れます。
 
-## SoundCraft 0.21.0での注意点
+> Acid Circuitで136 BPMのアシッドテクノを16小節作って。9〜12小節はキックを抜いて、最後の4小節は四つ打ちに戻して。曲とWAVを「Night Loop」で保存して、アプリで開いて。
 
-**セッションを閉じる前に、意図した音のWAVを残しておくことをおすすめします。** 今回の検証では、開き直した直後の書き出しは保存前と完全に一致しました。その後、DAWで再生を始めると、カットオフ、歪み、スウィングなど12項目が初期値に戻りました。パターン、曲順、サンプルは残りました。
+保存先は `~/Music/Acid Circuit/` です。既存ファイルは上書きしないので、別案には新しい名前を付けます。[開いている曲を編集する](AcidCircuit/docs/USER_GUIDE_ja.md#開いている曲を一緒に編集する)場合は **File → Allow MCP Control** をオンにし、**Copy MCP ID** でコピーしたIDを信頼できるローカルのAIにだけ伝えます。共有をオフにするか、ウインドウを閉じるとIDは無効になります。
 
-SoundCraft側が古い設定値を音源に送り直している可能性があります。検証用コピーでDAW側の値を音源の保存値に合わせると、再生しても設定は維持されました。他のDAWでの再現は未確認です。停止中に **PREVIEW** が無音になる場合は、DAW側の再生を使ってください。[検証手順と根拠（英語）](NOTES.md#soundcraft-0210-session-recall)
+[ほかのAIエージェント](AcidCircuit/docs/USER_GUIDE_ja.md#ほかのaiエージェントと接続する)には、MCP **2026-07-28** のstdio対応が必要です。MCPは単体版専用です。
 
-## 今後の改善候補
+## 保存した音色の復元
 
-1. **保存と再生の信頼性** — 別のVST3対応DAWでも開き直した後の初回再生を試し、DAWから届く設定値を確認する。音声処理が止まったときに古い同期表示やメーターが残らないようにする。
-2. **曲の展開と編集** — カットオフ、歪み、ディレイの操作を区間ごとに記録し、WAVにも反映する。複数回の取り消しと、音名を直接指定できる入力方法を追加する。
-3. **ミックス** — ドラム音色ごとのソロとパン、キックとベースに別々にかけられるEQ、パート別のWAV書き出しを追加する。
+- **単体版** — [「Alloy 138」での検証](NOTES.md#standalone-project-recall)では、曲を開き直して再生しても、SONGとLOOPの両方で全24項目の設定が維持されました。書き出したWAVも元のWAVとバイト単位で一致しました。
+- **SoundCraft 0.21.0でのVST3版** — セッションを開き直し、[DAWで再生を始めると12項目が初期値に戻る問題](NOTES.md#soundcraft-0210-session-recall)が未解決です。セッションを閉じる前に、意図した音のWAVを残すことをおすすめします。他のDAWでの再現は未確認です。
+
+[変更履歴](CHANGELOG.md)と[今後の改善候補](NOTES.md#improvement-priorities)は英語でまとめています。
 
 ## ライセンス
 

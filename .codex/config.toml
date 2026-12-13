@@ -1,0 +1,4 @@
+# Open this trusted repository at its root after building the standalone app.
+[mcp_servers.acid_circuit]
+command = "./build/release/AcidCircuit.app/Contents/MacOS/AcidCircuit"
+args = ["--mcp"]

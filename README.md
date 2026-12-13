@@ -9,7 +9,11 @@
 
 # Acid Circuit
 
-Acid Circuit is a VST3 instrument for making acid techno on Apple Silicon Macs. Sequence a TB-303-inspired bass synth, 16 TR-808-style drum voices and a one-shot sample together, arrange the patterns into a song and export a stereo WAV from the plug-in.
+Acid Circuit is an acid techno instrument for Apple Silicon Macs. Use it as a **standalone app** or a **VST3 plug-in** in a DAW. Both share a C++ engine and editor with a TB-303-inspired bass synth, 16 TR-808-style drum voices and a one-shot sampler. Arrange eight 16-step patterns across 16 song sections and export a stereo WAV.
+
+**[Read the user guide](AcidCircuit/docs/USER_GUIDE.md)** for step-by-step instructions, from playing the factory song to building an eight-bar track, saving projects and exporting audio.
+
+You can also [compose with Codex](#compose-with-codex) using the standalone app’s built-in MCP server.
 
 **[Listen to Alloy 138 · MP3, 35 seconds, 817 KiB](githubreadme/alloy-138.mp3?raw=true)**
 
@@ -17,40 +21,44 @@ This excerpt covers bars 21–40 of an 80-bar track made with one instance in So
 
 <a href="githubreadme/acid-circuit-pattern-g.jpg"><img src="githubreadme/acid-circuit-pattern-g.jpg" alt="Acid Circuit in SoundCraft showing pattern G, bass slides, drum hits, the Alloy-A sample and the 80-bar arrangement" width="480"></a>
 
-*Pattern G from Alloy 138. Select the image to see the full-size editor.*
+*Pattern G from Alloy 138 in the VST3 editor. Click the image for the full-size view.*
 
 ## Build and install
 
-Use an Apple Silicon Mac running macOS 26 or later, a VST3 host, Xcode Command Line Tools, CMake 3.28 or later, Ninja and Git. The first configure step downloads the pinned Steinberg VST3 SDK 3.8.0 build 66. Run these commands from the repository root.
+You need an Apple Silicon Mac running **macOS 26 or later**, Xcode Command Line Tools, CMake 3.28 or later, Ninja and Git. The first build downloads Steinberg VST3 SDK 3.8.0 build 66, even when building only the app.
+
+Run this command from the repository root to build and test both formats.
 
 ```sh
-cmake -S AcidCircuit -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
-cmake --build build/release --parallel 6
-ctest --test-dir build/release --output-on-failure
+./script/build.sh
 ```
 
-Copy `build/release/AcidCircuit.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and rescan plug-ins in your DAW. The local build uses ad-hoc signing and has no Apple notarization.
+| Format | Build and test separately | Where to find it |
+| --- | --- | --- |
+| Standalone app | `./script/build.sh app` | Open `build/release/AcidCircuit.app` directly. No DAW is required. |
+| VST3 plug-in | `./script/build.sh vst3` | Copy `build/release/AcidCircuit.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and rescan plug-ins in your DAW. |
 
-## Make a first variation
+To build, test and launch the app in one step, run `./script/build_and_run.sh`. The build applies and verifies ad-hoc signatures. It does not install either bundle or submit it for Apple notarization.
 
-1. Load **Acid Circuit** on an instrument track. Set the DAW to **138 BPM** and **4/4**. Leave **SONG** selected and play from bar 1. The factory song runs for 112 bars in A minor without a MIDI clip.
-2. Select **LOOP** and pattern **A**. Drag a **BASS** note vertically to change its pitch. Turn on **SLIDE** under the first of two adjacent notes and **ACCENT** under the second. Raise **CUTOFF** slowly to hear the filter open.
-3. Edit the kick and hats on **DRUMS**. Switch to **PERC** for the other eight voices. Choose **LOAD** to import a WAV or AIFF one-shot, then click the **SAMPLE** row to place it.
-4. Use **COPY**, select a pattern you can overwrite and choose **PASTE**. Edit the copy, then click a section in the **SONG** row to set the pattern and bar count. The arranger has 16 sections and eight 16-step patterns.
-5. Stop the DAW and check the preview BPM. **EXPORT WAV** renders the entire arrangement at that tempo in 48 kHz, 24-bit stereo. Use the DAW's bounce function for host automation, tempo changes, external MIDI or effects on the track.
+## Compose with Codex
 
-## SoundCraft 0.21.0 compatibility
+1. Build the standalone app with `./script/build.sh app` or the full build above.
+2. Open the repository root as a trusted project in Codex and start a new chat. Check `/mcp` for `acid_circuit`, registered in [the project configuration](.codex/config.toml).
+3. Try this request with the app open or closed.
 
-**Keep a WAV of the intended mix before closing the session.** In our test, the plug-in exported an identical WAV immediately after reopening. Starting DAW playback then reset 12 controls, including cutoff, drive and swing. Patterns, song order and the sample survived.
+> Make 16 bars of acid techno at 136 BPM in Acid Circuit. Drop the kick for bars 9–12, then bring back the four-on-the-floor beat. Save the project and WAV as Night Loop and open the project.
 
-The DAW may be sending stale parameter values back to the instrument. Matching those values to the plug-in state in a test copy prevented the reset. We have not verified this behavior in other hosts. If **PREVIEW** is silent while the DAW is stopped, use the DAW's transport. See the [recall test and source references](NOTES.md#soundcraft-0210-session-recall).
+New files go in `~/Music/Acid Circuit/`. Use a new name for each variation. To [edit an open song](AcidCircuit/docs/USER_GUIDE.md#edit-an-open-window), choose **File → Allow MCP Control**, then **Copy MCP ID**. Share the ID only with a trusted local agent. Turning off access or closing the window invalidates it.
 
-## Improvement priorities
+[Other agents](AcidCircuit/docs/USER_GUIDE.md#connect-another-agent) need MCP **2026-07-28** over stdio. MCP is available only in the standalone app.
 
-1. **Session recall** — Reproduce the first-playback test in another VST3 host and trace which values the DAW sends. Clear stale sync and meter readings when processing stops.
-2. **Arrangement** — Record cutoff, drive and echo changes per section and include them in WAV export. Add multi-step undo and direct note entry.
-3. **Mixing** — Add per-voice solo and pan, separate EQ for kick and bass, and stem export.
+## Project recall
+
+- **Standalone app** — In the [Alloy 138 recall test](NOTES.md#standalone-project-recall), all 24 parameters kept their saved values after reopening and starting playback in both SONG and LOOP. WAV exports matched the original byte for byte.
+- **VST3 in SoundCraft 0.21.0** — [Starting DAW playback reset 12 controls](NOTES.md#soundcraft-0210-session-recall) after reopening. The issue remains unresolved. Keep a WAV of the intended mix before closing the session. We have not confirmed this behavior in other DAWs.
+
+See the [changelog](CHANGELOG.md) and [improvement priorities](NOTES.md#improvement-priorities) for project updates.
 
 ## License
 
-The [source code](AcidCircuit/LICENSE) is MIT-licensed. Keep both the Acid Circuit and Steinberg SDK license notices in `Contents/Resources` when distributing the bundle.
+The [source code](AcidCircuit/LICENSE) is MIT-licensed. Keep both the Acid Circuit and Steinberg SDK license notices in `Contents/Resources` when distributing either bundle.
