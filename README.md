@@ -9,7 +9,7 @@
 
 # Acid Circuit
 
-Acid Circuit is an acid techno instrument for Apple Silicon Macs. Use it as a **standalone app** or a **VST3 plug-in** in a DAW. Both share a C++ engine and editor with a TB-303-inspired bass synth, 16 TR-808-style drum voices and a one-shot sampler. Arrange eight 16-step patterns across 16 song sections and export a stereo WAV.
+Acid Circuit is an acid techno instrument for Apple Silicon Macs. Use it as a **standalone app** or a **VST® 3 plug-in** in a DAW. Both share a C++ engine and editor with a TB-303-inspired bass synth, 16 TR-808-style drum voices and a one-shot sampler. Arrange eight 16-step patterns across 16 song sections and export a stereo WAV.
 
 **[Read the user guide](AcidCircuit/docs/USER_GUIDE.md)** for step-by-step instructions, from playing the factory song to building an eight-bar track, saving projects and exporting audio.
 
@@ -62,3 +62,7 @@ See the [changelog](CHANGELOG.md) and [improvement priorities](NOTES.md#improvem
 ## License
 
 The [source code](AcidCircuit/LICENSE) is MIT-licensed. Keep both the Acid Circuit and Steinberg SDK license notices in `Contents/Resources` when distributing either bundle.
+
+## Trademarks
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

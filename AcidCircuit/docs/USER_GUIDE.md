@@ -2,7 +2,7 @@
 
 # Acid Circuit user guide
 
-Start by playing the factory song in the standalone app or the VST3 plug-in. Then make an eight-bar track using the same sequencer and sound controls in either format. If you still need to set up Acid Circuit, see [Build and install](../../README.md#build-and-install).
+Start by playing the factory song in the standalone app or the VST® 3 plug-in. Then make an eight-bar track using the same sequencer and sound controls in either format. If you still need to set up Acid Circuit, see [Build and install](../../README.md#build-and-install).
 
 - [Play the factory song](#play-the-factory-song) · [Compose with AI](#compose-with-ai) · [Make an eight-bar track](#make-an-eight-bar-track)
 - [Patterns and song order](#patterns-and-song-order) · [Enter steps](#enter-steps) · [Shape the sound and mix](#shape-the-sound-and-mix)
@@ -241,3 +241,7 @@ Use your DAW’s bounce or export function to include tempo changes, automation,
 | A sample will not load | Check the WAV or AIFF format, channel count, sample rate and [length limit](#use-a-sample). |
 | The WAV has a different order or tempo | Check the SONG slots and the BPM in the [export dialog](#export-a-wav). |
 | The sound changes when playback starts after reopening | Check the [recall results](#save-and-reopen-a-project) and compare with a WAV made before closing. |
+
+## Trademarks
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

@@ -9,7 +9,7 @@
 
 # Acid Circuit
 
-Acid Circuitは、Apple Silicon搭載のMacでアシッドテクノを作るための音源です。**単体アプリ**と**VST3プラグイン**で同じC++音源と編集画面を使えます。TB-303を参考にしたベースシンセ、TR-808系のドラム16音色、ワンショットサンプルを打ち込めます。16ステップのパターンを8個まで使い、曲を最大16区間に分けてステレオWAVに書き出せます。
+Acid Circuitは、Apple Silicon搭載のMacでアシッドテクノを作るための音源です。**単体アプリ**と**VST® 3プラグイン**で同じC++音源と編集画面を使えます。TB-303を参考にしたベースシンセ、TR-808系のドラム16音色、ワンショットサンプルを打ち込めます。16ステップのパターンを8個まで使い、曲を最大16区間に分けてステレオWAVに書き出せます。
 
 **使い方は[日本語の操作ガイド](AcidCircuit/docs/USER_GUIDE_ja.md)をご覧ください。** 初期曲の再生から、8小節の曲作り、プロジェクトの保存、WAV書き出しまでを順に説明しています。
 
@@ -62,3 +62,9 @@ SoundCraftでAcid Circuitを1台だけ使って制作した、138 BPM・全80小
 ## ライセンス
 
 ソースコードは[MITライセンス](AcidCircuit/LICENSE)です。バイナリの再配布時には、`Contents/Resources` 内のAcid CircuitとSteinberg SDKの両方のライセンス表示を残してください。
+
+## 商標について
+
+VSTはSteinberg Media Technologies GmbHの登録商標です。
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

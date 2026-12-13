@@ -1,6 +1,6 @@
 # Acid Circuit
 
-単体版とVST3版の使い方は、各言語の操作ガイドをご覧ください。ビルドとインストールの手順はリポジトリ直下のREADMEにあります。
+単体版とVST® 3版の使い方は、各言語の操作ガイドをご覧ください。ビルドとインストールの手順はリポジトリ直下のREADMEにあります。
 
 For instructions on playing, editing and saving songs, see the user guide. The repository README covers building and installation.
 
@@ -28,3 +28,9 @@ The tests cover signatures, synthesis, WAV input and output, standalone playback
 Acid Circuit and the bundled VST3 SDK use the MIT license. Keep both notices in `Contents/Resources` when distributing either bundle. Check the terms for any samples you import.
 
 The build uses ad-hoc signing without Developer ID signing or Apple notarization. macOS may restrict opening downloaded copies.
+
+## 商標について / Trademarks
+
+VSTはSteinberg Media Technologies GmbHの登録商標です。
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
